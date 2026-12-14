@@ -56,9 +56,24 @@ jobs:
 
       - name: Verify build artifacts
         run: |
-          if [ ! -d "dist" ]; then
-            echo "Build failed: 'dist' directory not found."
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          sdists=(dist/*.tar.gz)
+
+          if (( ${#wheels[@]} != 1 || ${#sdists[@]} != 1 )); then
+            printf "Expected one wheel and one source distribution, found %s and %s.\n" \
+              "${#wheels[@]}" "${#sdists[@]}" >&2
             exit 1
           fi
-          echo "Build artifacts found:"
-          ls -l dist/
+
+          python - "${wheels[0]}" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as wheel:
+              if not wheel.namelist() or wheel.testzip() is not None:
+                  raise SystemExit("The wheel is empty or corrupt.")
+          PY
+          tar -tzf "${sdists[0]}" >/dev/null
+          echo "Wheel and source distribution validated:"
+          ls -l "${wheels[0]}" "${sdists[0]}"
